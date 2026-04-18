@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flip Clock</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" crossorigin>
+<style>
+  /* Fallback stack if Google Fonts blocked (local file) */
+  @font-face { font-family: 'Space Mono'; src: local('Courier New'); font-weight: 700; }
+</style>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --accent: #e94560;
+  --bg: #0d0d14;
+  --surface: #16161f;
+  --surface2: #1e1e2a;
+  --text: #eeeef5;
+  --text-dim: rgba(238,238,245,0.35);
+  --divider: rgba(0,0,0,0.55);
+  --hinge: rgba(0,0,0,0.7);
+  --card-shadow: 0 20px 60px rgba(0,0,0,0.6);
+  --card-top-highlight: rgba(255,255,255,0.04);
+  --card-bottom-shadow: rgba(0,0,0,0.25);
+  --grain-opacity: 0.035;
+}
+
+body {
+  font-family: 'DM Sans', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: background 0.5s ease;
+  user-select: none;
+}
+
+/* Grain overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+  opacity: var(--grain-opacity);
+  pointer-events: none;
+  z-index: 1000;
+}
+
+/* Ambient glow */
+.ambient {
+  position: fixed;
+  border-radius: 50%;
+  filter: blur(120px);
+  opacity: 0.12;
+  pointer-events: none;
+  z-index: 0;
+  transition: background 0.5s;
+}
+.ambient-1 { width: 600px; height: 600px; top: -200px; left: -150px; background: var(--accent); }
+.ambient-2 { width: 400px; height: 400px; bottom: -150px; right: -100px; background: var(--accent); opacity: 0.07; }
+
+/* Clock wrapper */
+.clock-scene {
+  position: relative;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(24px, 4vh, 48px);
+}
+
+.clock-row {
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 2vw, 20px);
+}
+
+/* Flip digit */
+.digit-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1.5vh, 16px);
+}
+
+.digit-label {
+  font-family: 'DM Sans', sans-serif;
+  font-size: clamp(9px, 1vw, 13px);
+  font-weight: 300;
+  letter-spacing: 0.25em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+}
+
+.flip-card {
+  position: relative;
+  width: clamp(70px, 12vw, 160px);
+  height: clamp(90px, 15vw, 200px);
+  filter: drop-shadow(var(--card-shadow));
+}
+
+.flip-card.sm {
+  width: clamp(52px, 8vw, 110px);
+  height: clamp(68px, 10.5vw, 138px);
+}
+
+/* Static halves */
+.half {
+  position: absolute;
+  left: 0; right: 0;
+  height: 50%;
+  background: var(--surface);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.4s;
+}
+.half.top {
+  top: 0;
+  border-radius: clamp(6px,1vw,12px) clamp(6px,1vw,12px) 0 0;
+  background: linear-gradient(180deg, var(--surface2) 0%, var(--surface) 100%);
+  border-top: 1px solid var(--card-top-highlight);
+}
+.half.bottom {
+  bottom: 0;
+  border-radius: 0 0 clamp(6px,1vw,12px) clamp(6px,1vw,12px);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%);
+}
+.half .digit-val {
+  font-family: 'Space Mono', monospace;
+  font-size: clamp(42px, 7.5vw, 100px);
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+  /* clip top half */
+}
+.flip-card.sm .half .digit-val {
+  font-size: clamp(32px, 5.5vw, 70px);
+}
+.half.top .digit-val  { transform: translateY(50%); }
+.half.bottom .digit-val { transform: translateY(-50%); }
+
+/* Hinge line */
+.hinge {
+  position: absolute;
+  left: 0; right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  height: clamp(2px, 0.3vw, 4px);
+  background: var(--hinge);
+  z-index: 20;
+}
+/* Hinge screws */
+.hinge::before, .hinge::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: clamp(5px,0.8vw,9px);
+  height: clamp(5px,0.8vw,9px);
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid rgba(255,255,255,0.06);
+}
+.hinge::before { left: clamp(6px,1vw,14px); }
+.hinge::after  { right: clamp(6px,1vw,14px); }
+.half.top {
+  z-index: 20;
+}
+
+.do-flip-top {
+  z-index: 30;
+}
+/* Flip animation panels */
+.flap-top {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 50%;
+  overflow: hidden;
+  transform-origin: bottom center;
+  border-radius: clamp(6px,1vw,12px) clamp(6px,1vw,12px) 0 0;
+  background: linear-gradient(180deg, var(--surface2) 0%, var(--surface) 100%);
+  border-top: 1px solid var(--card-top-highlight);
+  z-index: 10;
+  backface-visibility: hidden;
+}
+.flap-top .digit-val { transform: translateY(50%); }
+
+.flap-bot {
+  position: absolute;
+  bottom: 0; left: 0; right: 0;
+  height: 50%;
+  overflow: hidden;
+  transform-origin: top center;
+  border-radius: 0 0 clamp(6px,1vw,12px) clamp(6px,1vw,12px);
+  background: linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%);
+  z-index: 10;
+  backface-visibility: hidden;
+  transform: rotateX(90deg);
+}
+.flap-bot .digit-val { transform: translateY(-50%); }
+
+.flap-top .digit-val,
+.flap-bot .digit-val {
+  font-family: 'Space Mono', monospace;
+  font-size: clamp(42px, 7.5vw, 100px);
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 200%;
+}
+.flip-card.sm .flap-top .digit-val,
+.flip-card.sm .flap-bot .digit-val {
+  font-size: clamp(32px, 5.5vw, 70px);
+}
+
+@keyframes flipTop {
+  from { transform: rotateX(0deg); }
+  to   { transform: rotateX(-90deg); }
+}
+@keyframes flipBot {
+  from { transform: rotateX(90deg); }
+  to   { transform: rotateX(0deg); }
+}
+.do-flip-top { animation: flipTop 0.28s cubic-bezier(0.4,0,0.2,1) forwards; }
+.do-flip-bot { animation: flipBot 0.28s cubic-bezier(0.4,0,0.2,1) 0.28s forwards; }
+
+/* Colon */
+.colon {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px,1.5vw,18px);
+  padding-bottom: clamp(12px,2vh,28px);
+  align-self: center;
+}
+.colon-dot {
+  width: clamp(5px,0.8vw,10px);
+  height: clamp(5px,0.8vw,10px);
+  border-radius: 50%;
+  background: var(--accent);
+  transition: background 0.4s;
+  animation: colonPulse 1s ease-in-out infinite;
+}
+.colon-dot:nth-child(2) { animation-delay: 0.5s; }
+@keyframes colonPulse {
+  0%,100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+/* AM/PM badge */
+.ampm {
+  font-family: 'DM Sans', sans-serif;
+  font-size: clamp(10px,1.2vw,16px);
+  font-weight: 300;
+  letter-spacing: 0.15em;
+  color: var(--accent);
+  align-self: flex-end;
+  padding-bottom: clamp(14px,2.5vh,32px);
+  text-transform: uppercase;
+  transition: color 0.4s;
+}
+
+/* Date line */
+.date-line {
+  font-family: 'DM Sans', sans-serif;
+  font-size: clamp(11px,1.1vw,15px);
+  font-weight: 300;
+  letter-spacing: 0.2em;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  transition: color 0.4s;
+}
+
+/* Controls bar */
+.controls {
+  position: fixed;
+  bottom: 0;
+  left: 0; right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: clamp(12px,2vh,20px) clamp(16px,3vw,32px);
+  background: linear-gradient(transparent, rgba(0,0,0,0.8));
+  z-index: 100;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+body:hover .controls, .controls:focus-within { opacity: 1; }
+
+.ctrl-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 999px;
+  padding: 3px;
+  border: 1px solid rgba(255,255,255,0.07);
+  margin: 0 6px;
+}
+.ctrl-btn {
+  font-family: 'DM Sans', sans-serif;
+  font-size: clamp(10px, 1vw, 12px);
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  color: var(--text-dim);
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+  padding: clamp(4px,0.6vh,7px) clamp(10px,1.2vw,18px);
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+  white-space: nowrap;
+}
+.ctrl-btn:hover { color: var(--text); background: rgba(255,255,255,0.07); }
+.ctrl-btn.active { background: var(--accent); color: #fff; }
+
+.ctrl-divider {
+  width: 1px;
+  height: 20px;
+  background: rgba(255,255,255,0.1);
+  margin: 0 4px;
+}
+
+/* Palette dots */
+.palette-wrap {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  background: rgba(255,255,255,0.05);
+  border-radius: 999px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255,255,255,0.07);
+  margin: 0 6px;
+}
+.pal-dot {
+  width: clamp(12px,1.2vw,18px);
+  height: clamp(12px,1.2vw,18px);
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: transform 0.2s, border-color 0.2s;
+  outline: none;
+}
+.pal-dot:hover { transform: scale(1.2); }
+.pal-dot.active { border-color: rgba(255,255,255,0.7); transform: scale(1.15); }
+
+/* Light mode overrides */
+body.light {
+  --bg: #f2f0eb;
+  --surface: #ffffff;
+  --surface2: #f7f6f2;
+  --text: #1a1a24;
+  --text-dim: rgba(26,26,36,0.35);
+  --divider: rgba(0,0,0,0.08);
+  --hinge: rgba(0,0,0,0.12);
+  --card-shadow: 0 20px 60px rgba(0,0,0,0.12);
+  --card-top-highlight: rgba(255,255,255,0.8);
+  --card-bottom-shadow: rgba(0,0,0,0.04);
+  --grain-opacity: 0.02;
+}
+body.light .ambient { opacity: 0.06; }
+body.light .controls { background: linear-gradient(transparent, rgba(242,240,235,0.95)); }
+body.light .ctrl-group { background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.08); }
+body.light .ctrl-btn { color: rgba(26,26,36,0.45); }
+body.light .ctrl-btn:hover { color: var(--text); background: rgba(0,0,0,0.06); }
+body.light .palette-wrap { background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.08); }
+body.light .pal-dot.active { border-color: rgba(0,0,0,0.6); }
+</style>
+</head>
+<body class="dark">
+
+<div class="ambient ambient-1"></div>
+<div class="ambient ambient-2"></div>
+
+<div class="clock-scene">
+  <div class="clock-row" id="clockRow"></div>
+  <div class="date-line" id="dateLine"></div>
+</div>
+
+<div class="controls" id="controls">
+  <div class="ctrl-group">
+    <button class="ctrl-btn active" id="btnHM"  onclick="setStyle('hm')">hh:mm</button>
+    <button class="ctrl-btn"        id="btnHMS" onclick="setStyle('hms')">hh:mm:ss</button>
+  </div>
+  <div class="ctrl-group">
+    <button class="ctrl-btn active" id="btn24" onclick="setHour(true)">24h</button>
+    <button class="ctrl-btn"        id="btn12" onclick="setHour(false)">12h</button>
+  </div>
+  <div class="ctrl-group">
+    <button class="ctrl-btn active" id="btnDark"  onclick="setMode('dark')">dark</button>
+    <button class="ctrl-btn"        id="btnLight" onclick="setMode('light')">light</button>
+  </div>
+  <div class="palette-wrap" id="palRow"></div>
+</div>
+
+<script>
+const PALETTES = [
+  { name:'rose',    color:'#e94560' },
+  { name:'violet',  color:'#8b5cf6' },
+  { name:'sky',     color:'#38bdf8' },
+  { name:'teal',    color:'#14b8a6' },
+  { name:'emerald', color:'#10b981' },
+  { name:'amber',   color:'#f59e0b' },
+  { name:'coral',   color:'#f97316' },
+  { name:'pink',    color:'#ec4899' },
+  { name:'white',   color:'#e2e8f0' },
+];
+
+const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+
+let cfg = { style:'hm', hour24:true, mode:'dark', color:'rose' };
+
+// Parse URL params
+(()=>{
+  const p = new URLSearchParams(location.search);
+  if(['hm','hms'].includes(p.get('style'))) cfg.style = p.get('style');
+  if(['dark','light'].includes(p.get('theme'))) cfg.mode = p.get('theme');
+  if(PALETTES.find(x=>x.name===p.get('color'))) cfg.color = p.get('color');
+  if(p.has('24h')) cfg.hour24 = p.get('24h') !== 'false';
+})();
+
+let prev = {};
+let flipping = {};
+const units = () => cfg.style === 'hms' ? ['h','m','s'] : ['h','m'];
+
+function pad(n){ return String(n).padStart(2,'0'); }
+
+function buildPalette(){
+  const row = document.getElementById('palRow');
+  row.innerHTML = '';
+  PALETTES.forEach(p=>{
+    const d = document.createElement('button');
+    d.className = 'pal-dot' + (p.name===cfg.color?' active':'');
+    d.style.background = p.color;
+    d.title = p.name;
+    d.setAttribute('aria-label', p.name);
+    d.onclick = ()=>{
+      cfg.color = p.name;
+      document.querySelectorAll('.pal-dot').forEach(x=>x.classList.remove('active'));
+      d.classList.add('active');
+      applyTheme();
+      updateURL();
+    };
+    row.appendChild(d);
+  });
+}
+
+function applyTheme(){
+  const pal = PALETTES.find(p=>p.name===cfg.color)||PALETTES[0];
+  document.documentElement.style.setProperty('--accent', pal.color);
+  document.body.className = cfg.mode;
+}
+
+function updateURL(){
+  try {
+    const u = new URL(location.href);
+    u.searchParams.set('theme', cfg.mode);
+    u.searchParams.set('color', cfg.color);
+    u.searchParams.set('style', cfg.style);
+    u.searchParams.set('24h', cfg.hour24?'true':'false');
+    history.replaceState({}, '', u);
+  } catch(e) {
+    /* sandboxed iframe or file:// — skip silently */
+  }
+}
+
+function buildRow(){
+  const row = document.getElementById('clockRow');
+  row.innerHTML = '';
+  const us = units();
+  const labels = {h:'hours', m:'minutes', s:'seconds'};
+  const isHMS = cfg.style === 'hms';
+
+  us.forEach((uid, i)=>{
+    if(i>0){
+      const col = document.createElement('div');
+      col.className = 'colon';
+      col.innerHTML = '<div class="colon-dot"></div><div class="colon-dot"></div>';
+      row.appendChild(col);
+    }
+    const group = document.createElement('div');
+    group.className = 'digit-group';
+
+    const cardDiv = document.createElement('div');
+    cardDiv.className = 'flip-card' + (isHMS?' sm':'');
+    cardDiv.id = 'card_'+uid;
+    cardDiv.innerHTML = `
+      <div class="half top"><div class="digit-val" id="sTop_${uid}">--</div></div>
+      <div class="half bottom"><div class="digit-val" id="sBot_${uid}">--</div></div>
+      <div class="hinge"></div>
+      <div class="flap-top" id="fTop_${uid}"><div class="digit-val" id="fTopN_${uid}">--</div></div>
+      <div class="flap-bot" id="fBot_${uid}"><div class="digit-val" id="fBotN_${uid}">--</div></div>
+    `;
+
+    const lbl = document.createElement('div');
+    lbl.className = 'digit-label';
+    lbl.textContent = labels[uid];
+
+    group.appendChild(cardDiv);
+    group.appendChild(lbl);
+    row.appendChild(group);
+  });
+
+  // AM/PM slot for 12h
+  if(!cfg.hour24){
+    const ap = document.createElement('div');
+    ap.className = 'ampm';
+    ap.id = 'ampmLabel';
+    row.appendChild(ap);
+  }
+
+  prev = {};
+}
+
+function flipDigit(uid, newVal){
+  if(flipping[uid]) {
+  // force sync ngay
+  	prev[uid] = newVal;
+  	return;
+  }
+  const oldVal = prev[uid] || '--';
+
+  const sTop  = document.getElementById('sTop_'+uid);
+  const sBot  = document.getElementById('sBot_'+uid);
+  const fTop  = document.getElementById('fTop_'+uid);
+  const fBot  = document.getElementById('fBot_'+uid);
+  const fTopN = document.getElementById('fTopN_'+uid);
+  const fBotN = document.getElementById('fBotN_'+uid);
+  if(!sTop) return;
+
+  // Static top shows new, static bot shows old (will be covered by flap-bot)
+  sTop.textContent = oldVal;
+  sBot.textContent = oldVal;
+
+
+  fTopN.textContent = oldVal;
+  fBotN.textContent = newVal;
+
+  fTop.classList.remove('do-flip-top');
+  fBot.classList.remove('do-flip-bot');
+  fTop.getAnimations().forEach(a => a.cancel());
+  fBot.getAnimations().forEach(a => a.cancel());
+  flipping[uid] = true;
+  fTop.classList.add('do-flip-top');
+  fBot.classList.add('do-flip-bot');
+  setTimeout(()=>{
+    sTop.textContent = newVal;
+  }, 280)
+  setTimeout(()=>{
+    sBot.textContent = newVal;
+    fTop.classList.remove('do-flip-top');
+    fBot.classList.remove('do-flip-bot');
+    flipping[uid] = false;
+  }, 560);
+}
+
+function tick(){
+  const now = new Date();
+  let h = now.getHours();
+  const m = now.getMinutes();
+  const s = now.getSeconds();
+  let ap = '';
+
+  if(!cfg.hour24){
+    ap = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    const lbl = document.getElementById('ampmLabel');
+    if(lbl) lbl.textContent = ap;
+  }
+
+  const vals = { h: pad(h), m: pad(m), s: pad(s) };
+
+  units().forEach(uid=>{
+    const v = vals[uid];
+    if(v !== prev[uid]){
+      flipDigit(uid, v);
+      prev[uid] = v;
+    }
+  });
+
+  // Date line
+  const dl = document.getElementById('dateLine');
+  if(dl) dl.textContent = `${DAYS[now.getDay()]} · ${MONTHS[now.getMonth()]} ${now.getDate()}, ${now.getFullYear()}`;
+}
+
+function setStyle(s){
+  cfg.style = s;
+  document.getElementById('btnHM').classList.toggle('active', s==='hm');
+  document.getElementById('btnHMS').classList.toggle('active', s==='hms');
+  buildRow(); tick(); updateURL();
+}
+
+function setHour(h24){
+  cfg.hour24 = h24;
+  document.getElementById('btn24').classList.toggle('active', h24);
+  document.getElementById('btn12').classList.toggle('active', !h24);
+  buildRow(); tick(); updateURL();
+}
+
+function setMode(m){
+  cfg.mode = m;
+  document.getElementById('btnDark').classList.toggle('active', m==='dark');
+  document.getElementById('btnLight').classList.toggle('active', m==='light');
+  applyTheme(); updateURL();
+}
+
+// Init
+applyTheme();
+buildPalette();
+buildRow();
+tick();
+setInterval(tick, 1000);
+
+// Restore button states from cfg
+document.getElementById('btnHM').classList.toggle('active', cfg.style==='hm');
+document.getElementById('btnHMS').classList.toggle('active', cfg.style==='hms');
+document.getElementById('btn24').classList.toggle('active', cfg.hour24);
+document.getElementById('btn12').classList.toggle('active', !cfg.hour24);
+document.getElementById('btnDark').classList.toggle('active', cfg.mode==='dark');
+document.getElementById('btnLight').classList.toggle('active', cfg.mode==='light');
+</script>
+</body>
+</html>
